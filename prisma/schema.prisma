@@ -1,0 +1,119 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ORGANISER
+  ATTENDEE
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  FAILED
+  CANCELLED
+}
+
+model User {
+  id               String   @id @default(cuid())
+  name             String
+  email            String   @unique
+  passwordHash     String
+  role             Role     @default(ATTENDEE)
+  phone            String?
+  createdAt        DateTime @default(now())
+  events           Event[]
+  orders           Order[]
+  tickets          Ticket[] @relation("TicketOwner")
+  checkedInTickets Ticket[] @relation("CheckedInBy")
+}
+
+model Event {
+  id          String       @id @default(cuid())
+  organiserId String
+  organiser   User         @relation(fields: [organiserId], references: [id], onDelete: Cascade)
+  title       String
+  description String
+  category    String       @default("General")
+  date        DateTime
+  venue       String
+  imageUrl    String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  ticketTypes TicketType[]
+  orders      Order[]
+  tickets     Ticket[]
+
+  @@index([date])
+  @@index([organiserId])
+}
+
+model TicketType {
+  id        String   @id @default(cuid())
+  eventId   String
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  name      String
+  price     Int
+  capacity  Int
+  createdAt DateTime @default(now())
+  orders    Order[]
+  tickets   Ticket[]
+
+  @@index([eventId])
+}
+
+model Order {
+  id                 String      @id @default(cuid())
+  userId             String
+  user               User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventId            String
+  event              Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  ticketTypeId       String
+  ticketType         TicketType  @relation(fields: [ticketTypeId], references: [id], onDelete: Cascade)
+  quantity           Int
+  totalAmount        Int
+  phoneNumber        String
+  status             OrderStatus @default(PENDING)
+  paymentMode        String      @default("LOCAL_SIMULATOR")
+  checkoutRequestId  String?     @unique
+  merchantRequestId  String?
+  mpesaReceiptNumber String?
+  failureReason      String?
+  emailSent          Boolean     @default(false)
+  emailPreview       String?
+  expiresAt          DateTime
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+  tickets            Ticket[]
+
+  @@index([userId])
+  @@index([eventId])
+  @@index([ticketTypeId, status])
+}
+
+model Ticket {
+  id            String     @id @default(cuid())
+  orderId       String
+  order         Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  eventId       String
+  event         Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  ticketTypeId  String
+  ticketType    TicketType @relation(fields: [ticketTypeId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User       @relation("TicketOwner", fields: [userId], references: [id], onDelete: Cascade)
+  code          String     @unique
+  checkedIn     Boolean    @default(false)
+  checkedInAt   DateTime?
+  checkedInById String?
+  checkedInBy   User?      @relation("CheckedInBy", fields: [checkedInById], references: [id], onDelete: SetNull)
+  createdAt     DateTime   @default(now())
+
+  @@index([eventId])
+  @@index([userId])
+  @@index([code])
+}
